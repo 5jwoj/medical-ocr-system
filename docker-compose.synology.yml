@@ -1,0 +1,32 @@
+# 群晖 NAS 部署版本（简化版，适合通过 Container Manager 手动部署）
+version: '3.8'
+
+services:
+  # 后端服务
+  backend:
+    image: medical-ocr-backend:latest
+    container_name: medical-ocr-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      # 群晖路径示例：/volume1/docker/medical-ocr/uploads
+      - /volume1/docker/medical-ocr/uploads:/app/uploads
+      - /volume1/docker/medical-ocr/db:/app
+    environment:
+      - DATABASE_URL=sqlite:///./medical_records.db
+      - USE_GPU=false
+    restart: unless-stopped
+    mem_limit: 2g
+    cpus: 2.0
+
+  # 前端服务
+  frontend:
+    image: medical-ocr-frontend:latest
+    container_name: medical-ocr-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>医疗记录 OCR 识别系统</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/theme-switcher.css">
+    <!-- Element Plus CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/element-plus@2.4.4/dist/index.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
+</head>
+
+<body>
+    <div id="app">
+        <!-- 顶部导航 -->
+        <header class="header">
+            <div class="header-content">
+                <h1 class="logo">
+                    <i class="icon">🏥</i>
+                    医疗记录管理系统
+                </h1>
+                <nav class="nav-tabs">
+                    <button :class="['nav-tab', { active: activeTab === 'upload' }]" @click="activeTab = 'upload'">
+                        <i>📤</i> 上传识别
+                    </button>
+                    <button :class="['nav-tab', { active: activeTab === 'records' }]"
+                        @click="activeTab = 'records'; loadRecords()">
+                        <i>📋</i> 记录列表
+                    </button>
+                    <button :class="['nav-tab', { active: activeTab === 'statistics' }]"
+                        @click="activeTab = 'statistics'; loadStatistics()">
+                        <i>📊</i> 数据统计
+                    </button>
+                </nav>
+                <div class="theme-switcher">
+                    <button @click="toggleThemeMenu" class="theme-btn" title="切换主题">
+                        <i>🎨</i>
+                    </button>
+                    <div v-show="showThemeMenu" class="theme-menu">
+                        <div class="theme-option" @click="changeTheme('dark')"
+                            :class="{active: currentTheme === 'dark'}">
+                            <span class="theme-preview"
+                                style="background: linear-gradient(135deg, #1E293B, #4C1D95)"></span>
+                            <span>深色主题</span>
+                        </div>
+                        <div class="theme-option" @click="changeTheme('light')"
+                            :class="{active: currentTheme === 'light'}">
+                            <span class="theme-preview"
+                                style="background: linear-gradient(135deg, #F8FAFC, #C7D2FE)"></span>
+                            <span>浅色主题</span>
+                        </div>
+                        <div class="theme-option" @click="changeTheme('medical')"
+                            :class="{active: currentTheme === 'medical'}">
+                            <span class="theme-preview"
+                                style="background: linear-gradient(135deg, #06B6D4, #14B8A6)"></span>
+                            <span>医疗主题</span>
+                        </div>
+                        <div class="theme-option" @click="changeTheme('warm')"
+                            :class="{active: currentTheme === 'warm'}">
+                            <span class="theme-preview"
+                                style="background: linear-gradient(135deg, #F59E0B, #FB923C)"></span>
+                            <span>温暖主题</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- 主内容区 -->
+        <main class="main-content">
+            <!-- 上传识别页面 -->
+            <div v-show="activeTab === 'upload'" class="tab-panel">
+                <div class="upload-section">
+                    <div class="upload-card">
+                        <h2 class="section-title">上传医疗记录照片</h2>
+                        <el-upload class="upload-area" drag :auto-upload="false" :on-change="handleFileSelect"
+                            :show-file-list="false" accept="image/*">
+                            <div v-if="!selectedFile" class="upload-placeholder">
+                                <i class="upload-icon">📸</i>
+                                <div class="upload-text">点击或拖拽图片到此处</div>
+                                <div class="upload-hint">支持 JPG、PNG 等图片格式</div>
+                            </div>
+                            <div v-else class="preview-area">
+                                <img :src="previewUrl" alt="预览" class="preview-image">
+                                <button @click.stop="clearFile" class="clear-btn">✕</button>
+                            </div>
+                        </el-upload>
+
+                        <button v-if="selectedFile" @click="uploadFile" :disabled="uploading" class="upload-btn">
+                            <span v-if="!uploading">🚀 开始识别</span>
+                            <span v-else>⏳ 识别中...</span>
+                        </button>
+                    </div>
+
+                    <!-- 识别结果 -->
+                    <div v-if="ocrResult" class="result-card">
+                        <h2 class="section-title">识别结果</h2>
+                        <div class="result-grid">
+                            <div class="result-item">
+                                <label>📅 就诊日期</label>
+                                <input v-model="ocrResult.date" type="text" placeholder="未识别到日期" class="result-input">
+                            </div>
+                            <div class="result-item full-width">
+                                <label>🏥 病证诊断</label>
+                                <textarea v-model="ocrResult.diagnosis" placeholder="未识别到病证信息" class="result-textarea"
+                                    rows="3"></textarea>
+                            </div>
+                            <div class="result-item full-width">
+                                <label>💊 用药信息</label>
+                                <textarea v-model="ocrResult.medication" placeholder="未识别到用药信息" class="result-textarea"
+                                    rows="3"></textarea>
+                            </div>
+                            <div class="result-item full-width">
+                                <label>📝 备注</label>
+                                <textarea v-model="ocrResult.notes" placeholder="添加备注..." class="result-textarea"
+                                    rows="2"></textarea>
+                            </div>
+                            <div class="result-item full-width">
+                                <label>📄 原始文本</label>
+                                <textarea v-model="ocrResult.raw_text" placeholder="OCR 识别的原始文本" class="result-textarea"
+                                    rows="5" readonly></textarea>
+                            </div>
+                        </div>
+                        <div class="result-actions">
+                            <button @click="saveResult" class="save-btn">💾 保存修改</button>
+                            <button @click="clearResult" class="cancel-btn">🔄 重新上传</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 记录列表页面 -->
+            <div v-show="activeTab === 'records'" class="tab-panel">
+                <div class="records-section">
+                    <div class="records-header">
+                        <h2 class="section-title">医疗记录列表</h2>
+                        <div class="date-filter">
+                            <input v-model="dateFilter.from" type="date" class="date-input" placeholder="开始日期">
+                            <span class="date-separator">至</span>
+                            <input v-model="dateFilter.to" type="date" class="date-input" placeholder="结束日期">
+                            <button @click="loadRecords" class="filter-btn">🔍 筛选</button>
+                        </div>
+                    </div>
+
+                    <div v-if="records.length === 0" class="empty-state">
+                        <i class="empty-icon">📭</i>
+                        <p>暂无记录</p>
+                    </div>
+
+                    <div v-else class="records-grid">
+                        <div v-for="record in records" :key="record.id" class="record-card">
+                            <div class="record-image">
+                                <img :src="`/api/images/${record.image_path}`" :alt="`记录 ${record.id}`"
+                                    @click="viewImage(record.image_path)">
+                            </div>
+                            <div class="record-content">
+                                <div class="record-date">
+                                    📅 {{ record.date || '日期未知' }}
+                                </div>
+                                <div class="record-field">
+                                    <strong>病证：</strong>
+                                    {{ record.diagnosis || '未填写' }}
+                                </div>
+                                <div class="record-field">
+                                    <strong>用药：</strong>
+                                    {{ truncate(record.medication, 50) || '未填写' }}
+                                </div>
+                                <div class="record-meta">
+                                    创建时间：{{ formatDate(record.created_at) }}
+                                </div>
+                                <div class="record-actions">
+                                    <button @click="editRecord(record)" class="edit-btn">✏️ 编辑</button>
+                                    <button @click="deleteRecord(record.id)" class="delete-btn">🗑️ 删除</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 统计页面 -->
+            <div v-show="activeTab === 'statistics'" class="tab-panel">
+                <div class="statistics-section">
+                    <h2 class="section-title">数据统计</h2>
+
+                    <div class="stats-cards">
+                        <div class="stat-card">
+                            <div class="stat-icon">📊</div>
+                            <div class="stat-value">{{ statistics.total_records }}</div>
+                            <div class="stat-label">总记录数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon">📅</div>
+                            <div class="stat-value">{{ statistics.date_range?.earliest || '-' }}</div>
+                            <div class="stat-label">最早日期</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon">📅</div>
+                            <div class="stat-value">{{ statistics.date_range?.latest || '-' }}</div>
+                            <div class="stat-label">最近日期</div>
+                        </div>
+                    </div>
+
+                    <div v-if="statistics.diagnosis_distribution?.length > 0" class="chart-container">
+                        <h3 class="chart-title">病证分布</h3>
+                        <canvas id="diagnosisChart"></canvas>
+                    </div>
+
+                    <div v-if="statistics.recent_records?.length > 0" class="recent-records">
+                        <h3 class="chart-title">最近记录</h3>
+                        <div class="recent-list">
+                            <div v-for="record in statistics.recent_records" :key="record.id" class="recent-item">
+                                <div class="recent-date">{{ record.date || '日期未知' }}</div>
+                                <div class="recent-diagnosis">{{ record.diagnosis || '无诊断' }}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- 编辑对话框 -->
+        <el-dialog v-model="editDialogVisible" title="编辑医疗记录" width="600px">
+            <div v-if="editingRecord" class="edit-form">
+                <div class="form-item">
+                    <label>📅 就诊日期</label>
+                    <input v-model="editingRecord.date" type="text" class="form-input">
+                </div>
+                <div class="form-item">
+                    <label>🏥 病证诊断</label>
+                    <textarea v-model="editingRecord.diagnosis" class="form-textarea" rows="3"></textarea>
+                </div>
+                <div class="form-item">
+                    <label>💊 用药信息</label>
+                    <textarea v-model="editingRecord.medication" class="form-textarea" rows="3"></textarea>
+                </div>
+                <div class="form-item">
+                    <label>📝 备注</label>
+                    <textarea v-model="editingRecord.notes" class="form-textarea" rows="2"></textarea>
+                </div>
+            </div>
+            <template #footer>
+                <button @click="editDialogVisible = false" class="cancel-btn">取消</button>
+                <button @click="saveEdit" class="save-btn">保存</button>
+            </template>
+        </el-dialog>
+
+        <!-- 图片查看对话框 -->
+        <el-dialog v-model="imageDialogVisible" title="查看图片" width="80%">
+            <img :src="viewingImageUrl" alt="医疗记录" style="width: 100%;">
+        </el-dialog>
+    </div>
+
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3.3.11/dist/vue.global.js"></script>
+    <!-- Element Plus -->
+    <script src="https://unpkg.com/element-plus@2.4.4/dist/index.full.js"></script>
+    <!-- 应用脚本 -->
+    <script src="/static/app.js"></script>
+</body>
+
+</html>

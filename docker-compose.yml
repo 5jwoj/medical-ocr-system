@@ -1,0 +1,78 @@
+version: '3.8'
+
+services:
+  # 后端服务
+  backend:
+    build:
+      context: ./backend
+      dockerfile: ../Dockerfile.backend
+    container_name: medical-ocr-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      # 持久化上传的图片（群晖推荐使用相对路径）
+      - ./data/uploads:/app/uploads
+      # 持久化数据库
+      - ./data/db:/app
+    environment:
+      - DATABASE_URL=sqlite:///./medical_records.db
+      # 禁用 GPU 加速（群晖 NAS 通常没有 GPU）
+      - USE_GPU=false
+    restart: unless-stopped
+    networks:
+      - medical-ocr-network
+    # 资源限制（适配 NAS 环境）
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    # 健康检查
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # 前端服务
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: medical-ocr-frontend
+    ports:
+      # 使用 8080 端口避免与群晖系统端口冲突
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - medical-ocr-network
+    # 资源限制
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.1'
+          memory: 64M
+    # 健康检查
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  medical-ocr-network:
+    driver: bridge
+
+volumes:
+  uploads:
+  db:

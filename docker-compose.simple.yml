@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  # 后端服务
+  backend:
+    build:
+      context: ./backend
+      dockerfile: ../Dockerfile.backend
+    container_name: medical-ocr-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data/uploads:/app/uploads
+      - ./data/db:/app
+    environment:
+      - DATABASE_URL=sqlite:///./medical_records.db
+      - USE_GPU=false
+    restart: unless-stopped
+    networks:
+      - medical-ocr-network
+
+  # 前端服务
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: medical-ocr-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - medical-ocr-network
+
+networks:
+  medical-ocr-network:
+    driver: bridge
